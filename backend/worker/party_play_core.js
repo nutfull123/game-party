@@ -1,5 +1,3 @@
-/* @ts-self-types="./party_play_core.d.ts" */
-
 /**
  * @param {string} state_json
  * @param {string} request_json
