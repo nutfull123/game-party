@@ -6,7 +6,7 @@ const allowedOrigins=new Set(['https://nutfull123.github.io','https://game-party
 const cors = {'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','Cache-Control':'no-store'};
 
 const random=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-const codeGen=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
+const codeGen=()=>String(100000+random()%900000);
 function update(row, body, now, code){return JSON.parse(apply(row?.state||'',JSON.stringify(body),now,random(),crypto.randomUUID(),crypto.randomUUID(),code))}
 export default {
  async fetch(request,env){
@@ -27,7 +27,7 @@ export default {
      if(r.meta.changes===1)return reply(out.body)}
     return error('สร้างห้องไม่สำเร็จ ลองอีกครั้ง',503)
    }
-   const code=String(body.code||'').trim().toUpperCase();if(!/^[A-Z2-9]{6}$/.test(code))return error('รหัสห้องต้องมี 6 ตัวอักษร');
+   const code=String(body.code||'').trim().toUpperCase();if(!/^(?:[0-9]{6}|[A-Z2-9]{6})$/.test(code))return error('รหัสห้องต้องมี 6 ตัว');
    for(let i=0;i<8;i++){
     const row=await db.prepare('SELECT state,version FROM party_rooms WHERE code=? AND updated>?').bind(code,Date.now()-86400000).first();
     const out=update(row,body,Date.now(),code);

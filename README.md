@@ -2,6 +2,8 @@
 
 เกมปาร์ตี้ภาษาไทยสำหรับ 2–20 คน รองรับคำต้องห้าม คำต้องเชื่อม ตอบตามหมวด และจับสายลับ
 
+สร้างห้องพร้อมรหัสตัวเลข 6 หลักและ QR Code ที่สร้างใน Rust สำหรับลิงก์เชิญเพื่อนเข้าห้อง
+
 - `frontend/src/lib.rs` — Rust browser UI, WebAssembly, การเชื่อมต่อห้อง
 - `backend/src/lib.rs` — Rust game engine: การสุ่มคำลับ กติกา คะแนน การโหวต สลับตา และการตรวจสิทธิ์
 - `backend/worker/index.js` — ตัวเชื่อม Cloudflare D1 / HTTP ขนาดเล็กสำหรับ Rust WASM

@@ -1,6 +1,7 @@
 use wasm_bindgen::{prelude::*,JsCast};
 use wasm_bindgen_futures::{spawn_local,JsFuture};
 use serde_json::{json,Value};
+use qrcode::{QrCode, Color, EcLevel};
 use std::cell::RefCell;
 use web_sys::{window,Document,Element,Event,HtmlInputElement,HtmlSelectElement,Request,RequestInit,Response};
 const API:&str="https://wong-kham-party.ochreigloo16.chatgpt.site/api/room";
@@ -30,13 +31,23 @@ fn header(a:&App)->String{format!("<header><button class='brand' data-act='home'
 fn home(a:&App)->String{
  let mut h=String::from("<section class='hero'><div class='heroText'><div class='kicker'>✦ เกมปาร์ตี้สำหรับแก๊งเพื่อน</div><h1>คืนนี้<br><span>เปิดปาร์ตี้!</span></h1><p>รวมแก๊ง ท้าคำ เล่นให้หลุดขำ<br>จากมือถือของทุกคน ไม่ต้องโหลดแอป</p></div><div class='heroArt' aria-hidden='true'><div class='orbit orbit1'></div><div class='orbit orbit2'></div><span class='star s1'>✳</span><span class='star s2'>✦</span><div class='tile tile1'><span>ห้าม</span><span>◉</span></div><div class='tile tile2'><span>คำ</span><span>∞</span></div><div class='tile tile3'><span>?</span></div><div class='tile tile4'>ฮ่า!</div></div></section><section class='entry'><div class='entryTitle'><h2>มาเล่นกัน!</h2><p>มีชื่อเล่นก็เข้าวงได้เลย</p></div><label for='name'>ชื่อเล่น</label>");
  h+=&format!("<input id='name' value='{}' maxlength='24' placeholder='เช่น มะม่วง' autocomplete='nickname'>",esc(&a.name));
- if a.join {h+=&format!("<label for='code'>รหัสห้อง</label><input id='code' class='codeInput' value='{}' maxlength='6' placeholder='AB12CD'>",esc(&a.code))}
+ if a.join {h+=&format!("<label for='code'>รหัสห้อง</label><input id='code' class='codeInput' value='{}' maxlength='6' placeholder='123456' autocomplete='off' autocapitalize='characters' spellcheck='false'>",esc(&a.code))}
  if !a.error.is_empty(){h+=&format!("<p role='alert' class='error'>{}</p>",esc(&a.error))}
  h+="<div class='actions'>";if a.join{h+=&btn("เข้าห้อง","join","primary",a.busy);h+=&btn("กลับ","back","secondary",false)}else{h+=&btn("＋ สร้างห้องใหม่","create","primary",a.busy);h+=&btn("เข้าห้องเพื่อน","joinform","secondary",a.busy)}h+="</div></section><section class='games'><div class='sectionHead'><h2>เลือกเกมที่อยากเล่น</h2><span>4 เกม</span></div><div class='gameGrid'>";
  for g in &GAMES{h+=&format!("<button class='gameCard {}' data-act='detail' data-target='{}'><div class='gameTop'><strong style='font-size:32px'>{}</strong><span>{}+</span></div><h3>{}</h3><p>{}</p><div class='gameFoot'>วิธีเล่น <span>›</span></div></button>",g.color,g.id,g.icon,g.min,g.name,g.desc)}
  h+"</div></section>"
 }
-fn lobby(a:&App,r:&Value,host:bool)->String{let g=game(val(r,"mode"));let players=arr(r,"players");let mut h=format!("<section class='lobbyHero'><div><p class='kicker'>ห้องพร้อมแล้ว</p><h1>ชวนเพื่อน<br>เข้าปาร์ตี้!</h1><p>ส่งรหัสหรือลิงก์ให้เพื่อน</p></div><div class='roomCode'><span>รหัสห้อง</span><strong>{}</strong>{}</div></section><div class='lobbyGrid'><section class='panel'><div class='sectionHead'><h2>ผู้เล่น</h2><strong>{}/20</strong></div><div class='players'>",esc(val(r,"code")),btn(if a.copied{"✓ คัดลอกแล้ว"}else{"คัดลอกลิงก์"},"copy","primary",false),players.len());
+fn invite_url(code:&str)->String{
+ let l=window().unwrap().location();
+ format!("{}{}?room={}",l.origin().unwrap_or_default(),l.pathname().unwrap_or_default(),code)
+}
+fn qr_svg(url:&str)->String {
+ let Ok(qr)=QrCode::with_error_correction_level(url.as_bytes(),EcLevel::M) else{return String::new()};
+ let n=qr.width();let side=n+8;let mut path=String::new();
+ for y in 0..n {for x in 0..n {if qr[(x,y)]==Color::Dark{path+=&format!("M{} {}h1v1h-1z",x+4,y+4)}}}
+ format!("<svg class='roomQr' role='img' aria-label='QR Code สำหรับเข้าห้อง' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {side} {side}' shape-rendering='crispEdges'><rect width='{side}' height='{side}' fill='white'/><path d='{path}' fill='#111'/></svg>")
+}
+fn lobby(a:&App,r:&Value,host:bool)->String{let g=game(val(r,"mode"));let players=arr(r,"players");let mut h=format!("<section class='lobbyHero'><div><p class='kicker'>ห้องพร้อมแล้ว</p><h1>ชวนเพื่อน<br>เข้าปาร์ตี้!</h1><p>ให้เพื่อนสแกน QR ด้วยกล้องมือถือ หรือกรอกเลขห้อง 6 หลัก</p></div><div class='roomCode'><span class='scanLabel'>สแกนเพื่อเข้าห้อง</span>{}<span>หรือกรอกเลขห้อง</span><strong>{}</strong>{}</div></section><div class='lobbyGrid'><section class='panel'><div class='sectionHead'><h2>ผู้เล่น</h2><strong>{}/20</strong></div><div class='players'>",qr_svg(&invite_url(val(r,"code"))),esc(val(r,"code")),btn(if a.copied{"✓ คัดลอกแล้ว"}else{"คัดลอกลิงก์"},"copy","primary",false),players.len());
  for (i,p) in players.iter().enumerate(){let id=val(p,"id");h+=&format!("<div class='player'>{}<div><b>{}{}</b><small>{}</small></div>{}</div>",avatar(p,i),esc(val(p,"name")),if id==val(r,"me"){" (คุณ)"}else{""},if id==val(r,"host"){"เจ้าของห้อง"}else{"พร้อมเล่น"},if id==val(r,"host"){"<span style='color:#f9d84e'>♛</span>".into()}else if host{target_btn("×","kick",id,"iconBtn",a.busy)}else{String::new()})}
  h+="</div></section><section class='panel'><div class='sectionHead'><h2>ตั้งค่าเกม</h2></div><div class='selectGames'>";
  for x in &GAMES {let sel=x.id==g.id;h+=&format!("<button class='choice {}' data-act='mode' data-target='{}'{}><strong>{}</strong><span>{}</span>{}</button>",if sel{format!("chosen {}",x.color)}else{String::new()},x.id,disabled(!host||a.busy),x.icon,x.name,if sel{"✓"}else{""})}
@@ -83,7 +94,7 @@ fn action(act:&str,target:&str){
  "close"=>{APP.with(|a|a.borrow_mut().detail.clear());render()}
  "sound"=>{APP.with(|a|{let mut a=a.borrow_mut();a.sound=!a.sound});beep();render()}
  "create"|"join"=>{let valid=APP.with(|ar|{let mut a=ar.borrow_mut();if a.name.trim().is_empty(){a.error="ตั้งชื่อเล่นก่อนนะ".into();false}else if act=="join"&&a.code.len()!=6{a.error="กรุณาใส่รหัสห้อง 6 ตัว".into();false}else{a.name=a.name.trim().into();store("wongkham-name",&a.name);true}});if valid{call(act,json!({}),false)}else{render()}}
- "copy"=>{let code=APP.with(|a|a.borrow().code.clone());let w=window().unwrap();let l=w.location();let url=format!("{}{}?room={}",l.origin().unwrap_or_default(),l.pathname().unwrap_or_default(),code);spawn_local(async move{let result=JsFuture::from(window().unwrap().navigator().clipboard().write_text(&url)).await;APP.with(|a|{let mut a=a.borrow_mut();a.copied=result.is_ok();if !a.copied{a.error=format!("คัดลอกไม่สำเร็จ ใช้รหัสห้อง {code} แทนได้")}});render();});}
+ "copy"=>{let code=APP.with(|a|a.borrow().code.clone());let url=invite_url(&code);spawn_local(async move{let result=JsFuture::from(window().unwrap().navigator().clipboard().write_text(&url)).await;APP.with(|a|{let mut a=a.borrow_mut();a.copied=result.is_ok();if !a.copied{a.error=format!("คัดลอกไม่สำเร็จ ใช้รหัสห้อง {code} แทนได้")}});render();});}
  "mode"=>call("settings",json!({"mode":target}),false),
  "word"=>{let word=APP.with(|a|a.borrow().word.clone());if !word.trim().is_empty(){call("word",json!({"word":word}),false)}}
  "leave"=>{if window().unwrap().confirm_with_message("ออกจากห้องนี้หรือไม่?").unwrap_or(false){call("leave",json!({}),false)}}

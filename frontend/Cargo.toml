@@ -10,3 +10,4 @@ wasm-bindgen-futures="0.4"
 js-sys="0.3"
 serde_json="1"
 web-sys={version="0.3",features=["Window","Document","Element","HtmlElement","HtmlInputElement","HtmlSelectElement","Event","EventTarget","MouseEvent","Request","RequestInit","RequestMode","Response","Headers","Location","Url","UrlSearchParams","Storage","Navigator","Clipboard","console","Node","KeyboardEvent","AudioContext","BaseAudioContext","AudioDestinationNode","AudioNode","OscillatorNode","OscillatorType","AudioParam","GainNode"]}
+qrcode = { version = "0.14.1", default-features = false }
