@@ -1,15 +1,21 @@
-# Party Play · ปาร์ตี้เกม
+# Party Play · ปาร์ตี้เกม (Rust)
 
-เกมปาร์ตี้ภาษาไทยสำหรับ 2–20 คน สร้างห้อง ส่งรหัสให้เพื่อน แล้วเลือกเกมคำต้องห้าม คำต้องเชื่อม ตอบตามหมวด หรือจับสายลับ
+เกมปาร์ตี้ภาษาไทยสำหรับ 2–20 คน รองรับคำต้องห้าม คำต้องเชื่อม ตอบตามหมวด และจับสายลับ
 
-## โครงสร้าง
-- `docs/`: ไฟล์หน้าเว็บที่สร้างแล้ว พร้อม Vercel และ GitHub Pages
-- `frontend/`: React + Vite source
-- `backend/`: ซอร์ส API ห้องและ schema สำหรับ Cloudflare D1; API ที่ใช้งานจริงโฮสต์แยก
-- `vercel.json`: ตั้งค่า Vercel ให้เผยแพร่ docs และส่งคำขอ API ไปยังเซิร์ฟเวอร์ห้อง
+- `frontend/src/lib.rs` — Rust browser UI, WebAssembly, การเชื่อมต่อห้อง
+- `backend/src/lib.rs` — Rust game engine: การสุ่มคำลับ กติกา คะแนน การโหวต สลับตา และการตรวจสิทธิ์
+- `backend/worker/index.js` — ตัวเชื่อม Cloudflare D1 / HTTP ขนาดเล็กสำหรับ Rust WASM
+- `docs/` — ผลคอมไพล์สำหรับ Vercel; JavaScript glue สร้างจาก wasm-bindgen ไม่ใช่ React/TypeScript
 
-## พัฒนา
-`cd frontend && npm install && npm run build`
-จากนั้น commit ไฟล์ `docs/` ที่สร้างใหม่ด้วย เพื่อให้ Vercel deploy เวอร์ชันล่าสุด
+## Build
+ติดตั้ง Rust และ wasm-bindgen-cli เวอร์ชันตรงกับ Cargo.lock, แล้วใช้:
+```bash
+rustup target add wasm32-unknown-unknown
+cargo test -p party-play-core
+cargo build --release --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir docs/pkg target/wasm32-unknown-unknown/release/party_play_ui.wasm
+wasm-bindgen --target web --out-dir backend/worker target/wasm32-unknown-unknown/release/party_play_core.wasm
+```
+Vercel serve `docs/` และ rewrite `/api/room` ไปยัง Worker ที่ใช้ D1 ฐานเดิม
 
-ห้องจะหมดอายุเมื่อไม่มีการเปลี่ยนแปลง 24 ชั่วโมง เกมคำต้องห้ามและจับสายลับใช้การสนทนาเสียงผ่านช่องทางอื่น ไม่มีระบบเสียงในเกม
+ไม่มีระบบเสียงคุยกันในแอป ผู้เล่นคุยผ่านช่องทางอื่นได้
