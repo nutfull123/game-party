@@ -62,11 +62,19 @@ fn lobby(a:&App,r:&Value,host:bool)->String{let g=game(val(r,"mode"));let player
 }
 fn dead(r:&Value,id:&str)->bool{arr(r,"hits").iter().any(|x|x.as_str()==Some(id))}
 fn input_form(id:&str,value:&str,placeholder:&str,act:&str,label:&str,dis:bool)->String{format!("<div class='wordForm'><input id='{id}' value='{}' placeholder='{placeholder}' aria-label='{placeholder}' maxlength='45' autocomplete='off'{}>{}</div>",esc(value),disabled(dis),btn(label,act,"primary",dis))}
+fn switch_bar(a:&App,r:&Value,host:bool)->String{
+ let requester=val(r,"switch_request");
+ if host&&!requester.is_empty(){
+  format!("<section class='switchBar switchPrompt'><div><b>{} อยากเปลี่ยนเกม</b><p>กลับหน้ารอเลือกเกมใหม่โดยไม่ออกจากห้อง</p></div><div class='switchActions'>{}{}</div></section>",name_of(r,requester),btn("เปลี่ยนเกม","switch_game","primary",a.busy),btn("เล่นต่อ","dismiss_switch","secondary",a.busy))
+ }else{
+  format!("<section class='switchBar'>{}{}</section>",btn(if !host&&!requester.is_empty(){"ส่งคำขอเปลี่ยนเกมแล้ว"}else{"เบื่อแล้วอะ เปลี่ยนเกมกันเถอะ"} ,if host{"switch_game"}else{"request_switch"},"secondary switchButton",a.busy||(!host&&!requester.is_empty())),if !host&&!requester.is_empty(){"<small>รอเจ้าของห้องยืนยัน</small>"}else{""})
+ }
+}
 fn active(a:&App,r:&Value,host:bool)->String{
  let g=game(val(r,"mode"));let phase=val(r,"phase");let me=val(r,"me");let players=arr(r,"players");let turn=players.get(num(r,"turn").max(0) as usize).unwrap_or(&Value::Null);let turn_id=val(turn,"id");let myturn=turn_id==me;let secs=remaining(a);let is_dead=dead(r,me);let is_spy=r["isSpy"]==true;
  let alive=players.iter().filter(|p|!dead(r,val(p,"id"))).count();
  let round_label=match g.id{"taboo"=>format!("เกม {}/{}",num(r,"round"),num(r,"max")),"chain"=>format!("รอด {}/{}",alive,players.len()),"spy"=>format!("คีย์เวิร์ด {}/{}",arr(r,"words").len(),players.len()*num(r,"clue_rounds").max(1) as usize),_=>String::new()};
- let mut h=format!("<section class='gameHeader'><div class='modeLogo {}' style='font-size:32px'>{}</div><div><span class='muted'>{}</span><h2>{}</h2></div>{}</section><section class='playPanel'>",g.color,g.icon,round_label,g.name,if num(r,"until")>0&&phase!="result"{format!("<div id='timer' class='timer {}'>◷ {}:{:02}</div>",if secs<=10{"urgent"}else{""},secs/60,secs%60)}else{String::new()});
+ let mut h= switch_bar(a,r,host)+&format!("<section class='gameHeader'><div class='modeLogo {}' style='font-size:32px'>{}</div><div><span class='muted'>{}</span><h2>{}</h2></div>{}</section><section class='playPanel'>",g.color,g.icon,round_label,g.name,if num(r,"until")>0&&phase!="result"{format!("<div id='timer' class='timer {}'>◷ {}:{:02}</div>",if secs<=10{"urgent"}else{""},secs/60,secs%60)}else{String::new()});
  if phase=="result" {
   let final_game=g.id!="taboo"||num(r,"round")>=num(r,"max");
   h+=&format!("<div style='font-size:50px'>🏆</div><h1 class='resultTitle'>{}</h1><h2>{}</h2><p>{}</p>",if final_game{"จบเกม!"}else{"จบรอบ!"},if val(r,"winner").is_empty(){String::new()}else{format!("{} ชนะ!",esc(val(r,"winner")))},esc(val(r,"verdict")));
@@ -157,6 +165,8 @@ fn action(act:&str,target:&str){
  "order_up"|"order_down"=>call("order",json!({"target":target,"direction":if act=="order_up"{"up"}else{"down"}}),false),
  "kick"|"vote"=>call(act,json!({"target":target}),false),
  "pass"=>{let until=APP.with(|a|num(&a.borrow().room,"until"));call("pass",json!({"turn_until":until}),false)},
+ "switch_game"=>{if window().unwrap().confirm_with_message("เปลี่ยนเกมตอนนี้หรือไม่? เกมนี้จะจบและคะแนนจะเริ่มใหม่ แต่ทุกคนยังอยู่ในห้องเดิม").unwrap_or(false){call("switch_game",json!({}),false)}},
+ "request_switch"|"dismiss_switch"=>call(act,json!({}),false),
  "start"|"next"|"lobby"=>call(act,json!({}),false),
  _=>{}
  }

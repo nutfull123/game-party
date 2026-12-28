@@ -24,6 +24,7 @@ struct Room {
  #[serde(default)] challenged_pass:bool,
  #[serde(default)] last_guess_at:i64,
  #[serde(default)] spy_guess_wrong:bool,
+ #[serde(default)] switch_request:String,
 }
 fn chain_default()->u32{5} fn three()->u32{3}
 const TABOO:&str="กิน,ไม่,ใช่,จริง,โอเค,อะไร,ทำไม,เพื่อน,มาก,นอน,ไป,มา,ชอบ,บ้าน,ได้,แล้ว,คน,ดี,หิว,รู้,เกม,วันนี้,เงิน,ใช่ไหม,ข้าว,แมว,น้ำ,พรุ่งนี้,สนุก,อร่อย,โทรศัพท์,เพลง,น่ารัก,ร้อน,เหนื่อย,อยาก,สวย,สุดยอด,หัวเราะ,เวลา,เดิน,ฟัง,ดู,พูด,รัก,คิด,เข้าใจ,เสร็จ,กลับ,เก่ง,ยาก,ง่าย";
@@ -56,10 +57,10 @@ fn result(state:&Room,me:&str,code:&str,now:i64,token:Option<&str>,changed:bool)
  let mut out=json!({"status":200,"body":body});if changed{out["state"]=json!(state)}out
 }
 impl Room {
- fn new(p:Player)->Self{Self{host:p.id.clone(),players:vec![p],mode:"taboo".into(),phase:"lobby".into(),round:0,max:3,seconds:300,until:0,turn:0,words:vec![],prompt:String::new(),secrets:BTreeMap::new(),spy:String::new(),votes:BTreeMap::new(),hits:vec![],winner:String::new(),verdict:String::new(),rules_version:3,chain_seconds:5,clue_rounds:3,guesses:BTreeMap::new(),kills:BTreeMap::new(),spy_word:String::new(),last_pass:String::new(),challenge:None,challenged_pass:false,last_guess_at:0,spy_guess_wrong:false}}
+ fn new(p:Player)->Self{Self{host:p.id.clone(),players:vec![p],mode:"taboo".into(),phase:"lobby".into(),round:0,max:3,seconds:300,until:0,turn:0,words:vec![],prompt:String::new(),secrets:BTreeMap::new(),spy:String::new(),votes:BTreeMap::new(),hits:vec![],winner:String::new(),verdict:String::new(),rules_version:3,chain_seconds:5,clue_rounds:3,guesses:BTreeMap::new(),kills:BTreeMap::new(),spy_word:String::new(),last_pass:String::new(),challenge:None,challenged_pass:false,last_guess_at:0,spy_guess_wrong:false,switch_request:String::new()}}
  fn alive(&self,id:&str)->bool{self.players.iter().any(|p|p.id==id)&&!self.hits.iter().any(|x|x==id)}
  fn alive_count(&self)->usize{self.players.iter().filter(|p|self.alive(&p.id)).count()}
- fn clear_round(&mut self){self.secrets.clear();self.votes.clear();self.hits.clear();self.words.clear();self.spy.clear();self.spy_word.clear();self.guesses.clear();self.kills.clear();self.winner.clear();self.verdict.clear();self.last_pass.clear();self.challenge=None;self.challenged_pass=false;self.last_guess_at=0;self.spy_guess_wrong=false;self.prompt.clear()}
+ fn clear_round(&mut self){self.secrets.clear();self.votes.clear();self.hits.clear();self.words.clear();self.spy.clear();self.spy_word.clear();self.guesses.clear();self.kills.clear();self.winner.clear();self.verdict.clear();self.last_pass.clear();self.challenge=None;self.challenged_pass=false;self.last_guess_at=0;self.spy_guess_wrong=false;self.switch_request.clear();self.prompt.clear()}
  fn lobby(&mut self){self.phase="lobby".into();self.round=0;self.until=0;self.turn=0;self.clear_round();}
  fn start(&mut self,now:i64,r:&mut Rng){self.clear_round();self.phase="playing".into();self.round+=1;self.turn=if self.mode=="taboo"{(self.round as usize-1)%self.players.len()}else{0};self.until=0;
   match self.mode.as_str(){
@@ -99,13 +100,17 @@ fn process(state:Option<Room>,b:&Value,now:i64,seed:u32,new_id:&str,new_token:&s
  if let Some(expected)=b["turn_until"].as_i64(){if ["pass","challenge"].contains(&action.as_str())&&expected!=room.until{return result(&room,&me,code,now,None,changed)}}
  if advanced&&["pass","challenge","challenge_reason","challenge_vote","challenge_accept","death","guess","clue","spy_guess","vote"].contains(&action.as_str()){return result(&room,&me,code,now,None,true)}
  if !["state","join"].contains(&action.as_str()){
-  if ["settings","start","next","lobby","kick","order"].contains(&action.as_str())&&!host{return err("เฉพาะเจ้าของห้อง",403)}
+  if ["settings","start","next","lobby","kick","order","switch_game","dismiss_switch"].contains(&action.as_str())&&!host{return err("เฉพาะเจ้าของห้อง",403)}
   match action.as_str(){
    "settings" if room.phase=="lobby"=>{let mode=s(b,"mode");if ["taboo","chain","spy"].contains(&mode.as_str()){room.mode=mode}if let Some(m)=b["max"].as_u64(){if (1..=20).contains(&m){room.max=m as u32}}if let Some(t)=b["seconds"].as_u64(){if (15..=3600).contains(&t){room.seconds=t as u32}}if let Some(t)=b["chain_seconds"].as_u64(){if (2..=60).contains(&t){room.chain_seconds=t as u32}}if let Some(n)=b["clue_rounds"].as_u64(){if (1..=10).contains(&n){room.clue_rounds=n as u32}}}
    "order" if room.phase=="lobby"=>{let t=s(b,"target");let Some(j)=room.players.iter().position(|p|p.id==t)else{return err("ไม่พบผู้เล่น",400)};let dest=if s(b,"direction")=="up"{j.saturating_sub(1)}else{(j+1).min(room.players.len()-1)};room.players.swap(j,dest);}
    "start" if room.phase=="lobby"=>{if room.players.len()<if room.mode=="spy"{3}else{2}{return err("ผู้เล่นไม่พอ",400)}for p in &mut room.players{p.score=0}room.round=0;room.start(now,&mut rng)}
    "next" if room.phase=="result"&&room.mode=="taboo"&&room.round<room.max=>room.start(now,&mut rng),
    "lobby" if room.phase=="result"=>room.lobby(),
+   "request_switch" if room.phase!="lobby"=>{if room.switch_request.is_empty(){room.switch_request=me.clone()}},
+   "dismiss_switch" if room.phase!="lobby"=>room.switch_request.clear(),
+   "switch_game" if room.phase!="lobby"=>{room.lobby();for p in &mut room.players{p.score=0}},
+
    "death" if room.phase=="playing"&&room.mode=="taboo"=>{if !room.alive(&me){return err("คุณตุยแล้ว",400)}let t=s(b,"target");if !t.is_empty()&&(t==me||!room.players.iter().any(|p|p.id==t)){return err("เลือกคนคิลไม่ถูกต้อง",400)}room.hits.push(me.clone());if let Some(p)=room.players.iter_mut().find(|p|p.id==t){p.score+=2}room.kills.insert(me.clone(),t);if room.alive_count()==0{room.finish_taboo()}}
    "guess" if room.phase=="guess"&&room.mode=="taboo"=>{if !room.alive(&me)||room.guesses.contains_key(&me){return err("ทายไม่ได้แล้ว",400)}room.guesses.insert(me.clone(),clean(b,"word",45));if room.guesses.len()>=room.alive_count(){room.finish_taboo()}}
    "pass" if room.phase=="playing"&&room.mode=="chain"=>{if room.turn!=i||!room.alive(&me){return err("ยังไม่ถึงตาคุณ",400)}room.last_pass=me.clone();room.challenged_pass=false;room.turn=room.next_alive(i);room.until=now+i64::from(room.chain_seconds)*1000;}
@@ -137,4 +142,6 @@ pub fn apply(state_json:&str,request_json:&str,now:f64,seed:u32,new_id:&str,new_
  #[test]fn taboo_self_death_and_guess(){let mut st=setup("taboo");let a=act(&mut st,"start","A",json!({}),1000);assert!(a["body"]["room"]["secrets"]["A"].is_null());assert_eq!(a["body"]["room"]["until"],301000);assert!(a["body"]["room"]["secrets"]["B"].is_string());let b=act(&mut st,"death","B",json!({"target":"A"}),1500);assert_eq!(b["body"]["room"]["players"][0]["score"],2);assert_eq!(act(&mut st,"death","B",json!({"target":"A"}),1600)["status"],400);let a=act(&mut st,"state","A",json!({}),301000);assert_eq!(a["body"]["room"]["phase"],"guess");let raw:Room=serde_json::from_str(&st).unwrap();let answer=raw.secrets["A"].clone();act(&mut st,"guess","A",json!({"word":answer}),302000);let r=act(&mut st,"guess","C",json!({"word":"wrong"}),303000);assert_eq!(r["body"]["room"]["players"][0]["score"],3);assert_eq!(r["body"]["room"]["phase"],"result");assert_eq!(act(&mut st,"next","A",json!({}),304000)["body"]["room"]["round"],2);}
  #[test]fn chain_timeout_and_challenge(){let mut st=setup("chain");let a=act(&mut st,"start","A",json!({}),1000);assert_eq!(a["body"]["room"]["until"],6000);let r=act(&mut st,"pass","A",json!({}),2000);assert_eq!(r["body"]["room"]["turn"],1);let r=act(&mut st,"challenge","B",json!({"target":"A","reason":"คำซ้ำ"}),3000);assert_eq!(r["body"]["room"]["phase"],"challenge");let r=act(&mut st,"challenge_vote","C",json!({"agree":true}),4000);assert_eq!(r["body"]["room"]["hits"][0],"A");let r=act(&mut st,"state","B",json!({}),9000);assert_eq!(r["body"]["room"]["phase"],"result");assert_eq!(r["body"]["room"]["winner"],"C");}
  #[test]fn spy_secret_guess_and_clues(){let mut st=setup("spy");act(&mut st,"settings","A",json!({"clue_rounds":1}),1000);act(&mut st,"start","A",json!({}),1000);let raw:Room=serde_json::from_str(&st).unwrap();let spy=raw.spy.clone();let word=raw.spy_word.clone();let v=act(&mut st,"state",&spy,json!({}),1100);assert_eq!(v["body"]["room"]["isSpy"],true);assert_eq!(v["body"]["room"]["spy_word"],"");assert!(v["body"]["room"]["secrets"][&spy].is_null());assert!(!v["body"].to_string().contains(&word));for id in ["A","B","C"]{let r=act(&mut st,"clue",id,json!({"word":"สีสัน"}),2000);assert_eq!(r["status"],200)}let r=act(&mut st,"spy_guess",&spy,json!({"word":word}),3000);assert_eq!(r["body"]["room"]["phase"],"result");assert_eq!(r["body"]["room"]["winner"],"สายลับ");}
+ #[test]fn switch_game_keeps_room_players(){let mut st=setup("taboo");act(&mut st,"start","A",json!({}),1000);let v=act(&mut st,"request_switch","B",json!({}),1100);assert_eq!(v["body"]["room"]["switch_request"],"B");assert_eq!(act(&mut st,"switch_game","B",json!({}),1200)["status"],403);let r=act(&mut st,"switch_game","A",json!({}),1300);assert_eq!(r["body"]["room"]["phase"],"lobby");assert_eq!(r["body"]["room"]["players"].as_array().unwrap().len(),3);assert_eq!(r["body"]["room"]["switch_request"],"");assert_eq!(r["body"]["room"]["code"],"123456");assert_eq!(act(&mut st,"settings","A",json!({"mode":"spy"}),1400)["body"]["room"]["mode"],"spy");}
+
 }
