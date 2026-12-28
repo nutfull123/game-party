@@ -2,17 +2,20 @@
 import wasmModule from './party_play_core_bg.wasm';
 import { initSync, apply } from './party_play_core.js';
 initSync({ module: wasmModule });
-const cors = {'Access-Control-Allow-Origin':'https://nutfull123.github.io','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','Cache-Control':'no-store'};
-const reply=(body,status=200)=>Response.json(body,{status,headers:cors});
-const error=(message,status=400)=>reply({error:message},status);
+const allowedOrigins=new Set(['https://nutfull123.github.io','https://game-party-gules.vercel.app','https://game-party-pz3dhzid1-nutfull123s-projects.vercel.app','https://game-party-nutfull123s-projects.vercel.app','https://game-party-git-main-nutfull123s-projects.vercel.app','https://game-party-git-rust-migration-nutfull123s-projects.vercel.app']);
+const cors = {'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin','Cache-Control':'no-store'};
+
 const random=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const codeGen=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
 function update(row, body, now, code){return JSON.parse(apply(row?.state||'',JSON.stringify(body),now,random(),crypto.randomUUID(),crypto.randomUUID(),code))}
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
+  const origin=request.headers.get('Origin');const headers={...cors}; if(origin&&allowedOrigins.has(origin))headers['Access-Control-Allow-Origin']=origin;
+  const reply=(body,status=200)=>Response.json(body,{status,headers});
+  const error=(message,status=400)=>reply({error:message},status);
   if(url.pathname!=='/api/room')return Response.redirect('https://game-party-gules.vercel.app/'+url.search,302);
-  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='POST')return error('Method not allowed',405);
   try{
    const text=await request.text();if(text.length>8192)return error('คำขอยาวเกินไป',413);

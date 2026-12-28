@@ -2,8 +2,5 @@
   "framework": null,
   "installCommand": "",
   "buildCommand": "",
-  "outputDirectory": "docs",
-  "rewrites": [
-    { "source": "/api/room", "destination": "https://wong-kham-party.ochreigloo16.chatgpt.site/api/room" }
-  ]
+  "outputDirectory": "docs"
 }

@@ -16,6 +16,6 @@ cargo build --release --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir docs/pkg target/wasm32-unknown-unknown/release/party_play_ui.wasm
 wasm-bindgen --target web --out-dir backend/worker target/wasm32-unknown-unknown/release/party_play_core.wasm
 ```
-Vercel serve `docs/` และ rewrite `/api/room` ไปยัง Worker ที่ใช้ D1 ฐานเดิม
+Vercel serve `docs/` และ Rust frontend เรียก API Worker ที่ใช้ D1 ฐานเดิมโดยตรงผ่าน CORS
 
 ไม่มีระบบเสียงคุยกันในแอป ผู้เล่นคุยผ่านช่องทางอื่นได้
